@@ -1,24 +1,19 @@
-// Caches the small app shell so the Budget icon opens instantly.
-// The budget itself (inside the frame) always loads fresh from Google.
-const CACHE = 'budget-shell-v5';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
-
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
-});
-
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
-});
-
+// The app itself is kept on the phone and opens at once; a newer version is fetched in the background and used at the next opening.
+// Only the app's own files are stored here. The budget data never passes through this file.
+const CACHE = 'budget-app-v2';
+const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+self.addEventListener('install', e => e.waitUntil(
+  caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(
+  caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('budget-') && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (url.origin !== location.origin) return;           // never touch Google requests
-  e.respondWith(
-    fetch(e.request)
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))
-  );
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;      // Google is never touched
+  const page = e.request.mode === 'navigate', key = page ? 'index.html' : e.request;
+  e.respondWith(caches.open(CACHE).then(async c => {
+    const fresh = fetch(page ? 'index.html' : e.request.url, { cache: 'no-cache' }).then(r => { if (r.ok) return c.put(key, r.clone()).then(() => r); return r; });
+    const hit = await c.match(key, { ignoreSearch: true });
+    if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }
+    return fresh;
+  }));
 });
