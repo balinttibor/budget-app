@@ -1,6 +1,6 @@
 // The app itself is kept on the phone and opens at once; a newer version is fetched in the background and used at the next opening.
 // Only the app's own files are stored here. The budget data never passes through this file.
-const CACHE = 'budget-app-v5';
+const CACHE = 'budget-app-v6';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
